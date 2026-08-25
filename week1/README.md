@@ -52,7 +52,7 @@ export DEEPSEEK_PRO_API_KEY=sk-...   # 其余两个同理
 $env:DEEPSEEK_PRO_API_KEY = "sk-..."   # 其余两个同理
 ```
 
-端点与模型绑定关系在 `app/config.yaml`（`base_url` / `api_key_env` / 限流参数），已预填 DeepSeek 官方端点，换服务商时改这里即可。需要代理时设置 `HTTPS_PROXY` 等标准环境变量。
+端点与模型绑定关系在 `app/config.yaml`（`base_url` / `api_key_env` / 限流参数），已预填 DeepSeek 官方端点，换服务商时改这里即可。
 
 ### 3. 启动
 
