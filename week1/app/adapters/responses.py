@@ -148,7 +148,8 @@ class ResponsesAdapter(ModelAdapter):
                     delta = event.get("delta") or ""
                     if delta:
                         yield UnifiedSSEEvent(type="chunk", request_id=request_id, delta=delta)
-                elif event_type == "response.completed":
+                elif event_type in ("response.completed", "response.incomplete"):
+                    # incomplete（如触达 max_output_tokens）同样携带最终 usage，一并读取
                     response_obj = event.get("response") or {}
                     usage = self._usage_from_native(response_obj.get("usage") or {})
                 elif event_type in ("error", "response.failed"):

@@ -12,7 +12,7 @@
     VERIFY_BASE_URL=http://127.0.0.1:8123 python scripts/verify.py
 
 说明：
-    - 上游真实调用需要 .env 中配置好 API key（见 .env.example）且 config.yaml 端点可达；
+    - 上游真实调用需要环境变量中配置好 API key（变量名见 config.yaml 的 api_key_env）且端点可达；
       未配置 key 时相关项标记 SKIP。
     - 重试证据由单元测试提供（tests/test_orchestrator.py），本脚本核对 /api/v1/calls 的 retries 字段。
 """
@@ -106,6 +106,8 @@ async def main() -> int:
                f"{len(models)} 个模型 / {len(protocols)} 种协议：{ {k: v['protocol'] for k, v in models.items()} }")
         keyed = {mid: m for mid, m in models.items() if m["api_key_configured"]}
         no_key = sorted(set(models) - set(keyed))
+        limits = {mid: m["rate_limit"]["limit"] for mid, m in models.items()}
+        windows = {mid: m["rate_limit"]["window_seconds"] for mid, m in models.items()}
 
         # ---- 2 双（多）模型非流式调用 ----
         contents = {}
@@ -126,7 +128,7 @@ async def main() -> int:
                 report("FAIL", f"2 非流式调用 [{mid}]", f"HTTP {r.status_code}: {json.dumps(body, ensure_ascii=False)[:160]}")
         if no_key:
             report("SKIP", "2 非流式调用 [未配 key 的模型]",
-                   f"{no_key} 未配置 API key（见 .env.example），跳过真实调用")
+                   f"{no_key} 未配置 API key（环境变量，变量名见 config.yaml），跳过真实调用")
 
         # ---- 3 流式输出 ----
         for mid in keyed:
@@ -167,6 +169,13 @@ async def main() -> int:
                 report("FAIL", f"4 结构化输出 [{mid}]", f"非法 JSON（{exc}）：{body['content'][:80]!r}")
 
         # ---- 5 模板版本管理 ----
+        # 低限流实例（CONFIG=verify：3 次/分钟）下，项 2/3/4 已把每个模型额度用满；
+        # 等窗口滑出再做真实调用（5b 与项 6 独立性检查），保证确定性
+        low_limit = [mid for mid, lim in limits.items() if lim <= 5]
+        if keyed and low_limit:
+            wait = max(windows[mid] for mid in low_limit) + 2
+            print(f"  （限流阈值≤5 且已产生真实调用，等待 {wait:.0f}s 让限流窗口滑出）")
+            await asyncio.sleep(wait)
         ts = int(time.time())
         name = f"verify_demo_{ts}"
         v1_body = {"name": name, "version": "1.0.0", "template": "Say exactly: version one", "variables": []}
@@ -196,7 +205,6 @@ async def main() -> int:
             report("SKIP", "5b 模板引用调用", "无可用 key 的模型，跳过真实调用")
 
         # ---- 6 限流（先于可观测执行：本节必然产生调用记录） ----
-        limits = {mid: m["rate_limit"]["limit"] for mid, m in models.items()}
         small = [mid for mid, lim in limits.items() if lim <= 5]
         if not small:
             report("SKIP", "6 限流 429",

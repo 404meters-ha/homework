@@ -7,12 +7,20 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+# 直接运行 `python app/main.py`（或 IDE 以脚本方式调试）时没有包上下文，
+# 相对导入会报 ImportError；此时把项目根加入 sys.path 并声明包名。
+# 正常入口（uvicorn app.main:app / python -m app.main）不受影响。
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    __package__ = "app"
+
 from fastapi import FastAPI, Request
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, RedirectResponse
 
 from .adapters import build_registry
 from .config import load_config
@@ -66,7 +74,7 @@ async def lifespan(app: FastAPI):
     missing = config.missing_api_keys()
     if missing:
         logger.warning(
-            f"以下模型缺少 API key（调用时将报 ERR_UPSTREAM_AUTH，配置见 .env.example）：{missing}"
+            f"以下模型缺少 API key（调用时将报 ERR_UPSTREAM_AUTH，经环境变量注入，变量名见 config.yaml）：{missing}"
         )
     registry = build_registry(config)
     limiter = SlidingWindowLimiter()
@@ -101,13 +109,25 @@ async def healthz():
     return {"status": "ok"}
 
 
+@app.get("/", include_in_schema=False)
+async def index():
+    """根路径直达 SSE 验证台（避免打开 / 看到 Not Found）。"""
+    return RedirectResponse("/ui/")
+
+
+@app.get("/ui/", include_in_schema=False)
+async def ui_index():
+    """SSE 验证台（零依赖单页）。
+
+    no-store：页面迭代快，强制浏览器每次拉最新版，避免改完页面仍是旧内容。
+    """
+    return FileResponse(BASE_DIR.parent / "static" / "index.html", headers={"Cache-Control": "no-store"})
+
+
 app.include_router(chat_api.router, prefix="/api/v1")
 app.include_router(models_api.router, prefix="/api/v1")
 app.include_router(templates_api.router, prefix="/api/v1")
 app.include_router(observability_api.router, prefix="/api/v1")
-
-# SSE 验证台（零依赖单页）：http://127.0.0.1:8000/ui/
-app.mount("/ui", StaticFiles(directory=BASE_DIR.parent / "static", html=True), name="ui")
 
 
 if __name__ == "__main__":

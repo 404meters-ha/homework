@@ -1,24 +1,24 @@
-# 模型路由表与运行参数（不含密钥；密钥见 .env，键名对应 api_key_env）
+# 模型路由表与运行参数（不含密钥；密钥经环境变量注入，键名对应 api_key_env）
 models:
   deepseek-v4-pro:
     protocol: openai-responses          # OpenAI Responses API（POST /v1/responses）
-    base_url: https://api.example.com/v1
+    base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_PRO_API_KEY
-    default_max_tokens: 1024
+    default_max_tokens: 2048
     rate_limit: {limit: 20, window_seconds: 60}
 
   deepseek-v4-flash:
-    protocol: anthropic-messages        # Anthropic Messages API（POST /v1/messages）
-    base_url: https://api.example.com
+    protocol: openai-chat-completions   # OpenAI Chat Completions API（POST /v1/chat/completions）
+    base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_FLASH_API_KEY
-    default_max_tokens: 1024
+    default_max_tokens: 2048
     rate_limit: {limit: 20, window_seconds: 60}
 
-  deepseek-chat:
-    protocol: openai-chat-completions   # OpenAI Chat Completions API（POST /v1/chat/completions）
-    base_url: https://api.example.com/v1
-    api_key_env: DEEPSEEK_CHAT_API_KEY
-    default_max_tokens: 1024
+  deepseek-v4-flash-vision-exp:
+    protocol: anthropic-messages        # 多模态模型，走 Anthropic Messages API（POST /anthropic/v1/messages）
+    base_url: https://api.deepseek.com/anthropic/v1
+    api_key_env: DEEPSEEK_VISION_API_KEY
+    default_max_tokens: 2048
     rate_limit: {limit: 20, window_seconds: 60}
 
 retry: {max_retries: 3, base_delay_ms: 1000, jitter: 0.3}

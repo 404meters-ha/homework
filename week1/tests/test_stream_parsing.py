@@ -30,10 +30,10 @@ async def test_chat_completions_stream_translation():
         done=True,
     )
     adapter = ChatCompletionsAdapter(
-        "deepseek-chat", cfg,
+        "chat-model", cfg,
         ChatCompletionsClient(cfg.base_url, "sk-test", http=httpx.AsyncClient(transport=make_transport(lambda r: sse_response(stream), captured))),
     )
-    events = [e async for e in adapter.chat_stream(request_for("deepseek-chat"), "req-s1")]
+    events = [e async for e in adapter.chat_stream(request_for("chat-model"), "req-s1")]
 
     assert captured.last_body["stream"] is True
     assert captured.last_body["stream_options"] == {"include_usage": True}
@@ -82,10 +82,10 @@ async def test_messages_stream_translation_merges_two_segment_usage():
         ("message_stop", {"type": "message_stop"}),
     )
     adapter = MessagesAdapter(
-        "deepseek-v4-flash", cfg,
+        "deepseek-v4-flash-vision-exp", cfg,
         MessagesClient(cfg.base_url, "sk-ant", http=httpx.AsyncClient(transport=make_transport(lambda r: sse_response(stream), captured))),
     )
-    events = [e async for e in adapter.chat_stream(request_for("deepseek-v4-flash"), "req-s3")]
+    events = [e async for e in adapter.chat_stream(request_for("deepseek-v4-flash-vision-exp"), "req-s3")]
 
     chunks = [e for e in events if e.type == "chunk"]
     assert [c.delta for c in chunks] == ["晚", "安"]

@@ -13,27 +13,27 @@
 
 **As a** 开发者，**I want** 一个能启动的 FastAPI 骨架（配置加载、统一错误处理器、`/healthz`、`/api/v1/models`），**so that** 后续所有能力有统一挂载点。
 
-- [ ] `app/config.py` 读取 `config.yaml` + `.env`（python-dotenv），产出类型化 `AppConfig`；缺 key 时启动告警但不崩溃（调用时才报 `ERR_UPSTREAM_AUTH`）
+- [ ] `app/config.py` 读取 `config.yaml` + 环境变量，产出类型化 `AppConfig`；缺 key 时启动告警但不崩溃（调用时才报 `ERR_UPSTREAM_AUTH`）
 - [ ] `app/schemas.py` 统一模型全部定义（architecture §4）
 - [ ] `app/errors.py` 错误码枚举 + `ServiceError(code, http_status, message, details)` + FastAPI 全局异常处理器输出统一错误体
 - [ ] `app/main.py` 装配：registry 占位、路由注册、JSON 日志
-- [ ] `.env.example`、`requirements.txt`、`.gitignore` 含 `.env`
+- [ ] `requirements.txt`；密钥不入仓库（经环境变量注入）
 - [ ] `GET /healthz` → `{"status":"ok"}`；`GET /api/v1/models` 返回三模型（含 protocol）
 
 **验收**：`uvicorn app.main:app` 启动无错；两端点 curl 正常；错误路径（如 GET /api/v1/notexist）返回统一错误体。
 
 ## S2 Chat Completions 适配器（非流式全链路）
 
-**As a** 开发者，**I want** `model=deepseek-chat` 的 `/api/v1/chat` 非流式调用打通，**so that** 验证 Target/Adaptee/Adapter 三层结构可用。
+**As a** 开发者，**I want** Chat Completions 协议的 `/api/v1/chat` 非流式链路打通，**so that** 验证 Target/Adaptee/Adapter 三层结构可用。
 
 - [ ] `adapters/base.py`：`ModelAdapter(ABC)` + `chat()` / `chat_stream()` 抽象方法
 - [ ] `adapters/chat_completions.py`：`ChatCompletionsClient`（Bearer 头、原生请求/响应/SSE 解析、`UpstreamError`）+ `ChatCompletionsAdapter`（§5.1/5.2 转换，usage 用 prompt/completion_tokens）
-- [ ] `adapters/__init__.py`：`AdapterRegistry`；`main.py` 按配置绑定 `deepseek-chat`
+- [ ] `adapters/__init__.py`：`AdapterRegistry`；`main.py` 按配置绑定（测试模型 `chat-model`；真实路由由 `deepseek-v4-flash` 挂载）
 - [ ] `core/orchestrator.py`：最小编排（路由→适配器→组装 timing），暂无重试限流
 - [ ] `api/chat.py`：`POST /api/v1/chat` 非流式分支
 - [ ] 单测：`MockTransport` 断言原生请求体组装与响应转换（architecture §5.1/5.2 两矩阵该列全项）
 
-**验收**：真实 key 调 `deepseek-chat` 返回统一响应结构；`model=xxx` 不存在返回 404 `ERR_MODEL_NOT_FOUND`。
+**验收**：MockTransport 单测全绿（该适配器由 `deepseek-v4-flash` 挂载真实路由，见 `config.yaml`）；`model=xxx` 不存在返回 404 `ERR_MODEL_NOT_FOUND`。
 
 ## S3 Responses 适配器（非流式）
 
@@ -55,7 +55,7 @@
 - [ ] registry 绑定 `deepseek-v4-flash`
 - [ ] 单测覆盖 §5.2 矩阵 Messages 列全项（含 cache 字段映射）
 
-**验收**：三模型 curl 均通（作业"两个模型"要求 + 附加第三协议）；统一 usage 口径在三协议下字段一致。
+**验收**：三模型 curl 均通（`deepseek-v4-pro`（Responses）/ `deepseek-v4-flash`（Chat Completions）/ `deepseek-v4-flash-vision-exp`（Messages），作业"两个模型"要求 + 附加第三模型）；统一 usage 口径在三种协议下字段一致。
 
 ## S5 流式输出（SSE）
 
@@ -120,7 +120,7 @@
 
 **As a** 验收人，**I want** README（5 分钟跑起来）+ 一键验证脚本，**so that** 六大功能均有可复核证据。
 
-- [ ] README：架构一图流、`.env` 配置说明、安装/启动（含 `CONFIG=verify`）、六大功能 curl 示例、测试运行方式
+- [ ] README：架构一图流、环境变量 key 配置说明、安装/启动（含 `CONFIG=verify`）、六大功能 curl 示例、测试运行方式
 - [ ] `scripts/verify.py`：按 PRD §7 追溯矩阵逐项执行并打印 `PASS/FAIL/SKIP + 证据摘要`（三模型调用、流式多块、结构化 JSON 校验、模板两版本调用、metrics 摘要、限流 429、重试证据引用单测结果）
 - [ ] QA 清单：`docs/acceptance.md` 逐项贴证据输出
 - [ ] 全量 `pytest` 通过

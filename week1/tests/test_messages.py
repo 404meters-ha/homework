@@ -29,13 +29,13 @@ def build(handler):
     client = MessagesClient(
         cfg.base_url, "sk-ant-test", http=httpx.AsyncClient(transport=make_transport(handler, captured))
     )
-    return MessagesAdapter("deepseek-v4-flash", cfg, client), captured
+    return MessagesAdapter("deepseek-v4-flash-vision-exp", cfg, client), captured
 
 
 async def test_request_assembly_and_headers():
     adapter, captured = build(lambda req: httpx.Response(200, json=MESSAGES_BODY))
     request = UnifiedChatRequest(
-        model="deepseek-v4-flash",
+        model="deepseek-v4-flash-vision-exp",
         messages=[Message(role="system", content="你是翻译"), Message(role="user", content="hi")],
     )
     resp = await adapter.chat(request, "req-1")
@@ -61,7 +61,7 @@ async def test_request_assembly_and_headers():
 async def test_json_mode_injects_system_instruction():
     adapter, captured = build(lambda req: httpx.Response(200, json=MESSAGES_BODY))
     request = UnifiedChatRequest(
-        model="deepseek-v4-flash",
+        model="deepseek-v4-flash-vision-exp",
         messages=[Message(role="user", content="给 JSON")],
         response_format=ResponseFormat(),
     )
@@ -73,7 +73,7 @@ async def test_json_mode_injects_system_instruction():
 async def test_json_mode_appends_to_existing_system():
     adapter, captured = build(lambda req: httpx.Response(200, json=MESSAGES_BODY))
     request = UnifiedChatRequest(
-        model="deepseek-v4-flash",
+        model="deepseek-v4-flash-vision-exp",
         messages=[Message(role="system", content="你是数据抽取器"), Message(role="user", content="抽字段")],
         response_format=ResponseFormat(),
     )
@@ -86,7 +86,7 @@ async def test_json_mode_appends_to_existing_system():
 async def test_max_tokens_explicit_overrides_default():
     adapter, captured = build(lambda req: httpx.Response(200, json=MESSAGES_BODY))
     request = UnifiedChatRequest(
-        model="deepseek-v4-flash", messages=[Message(role="user", content="x")], max_tokens=77
+        model="deepseek-v4-flash-vision-exp", messages=[Message(role="user", content="x")], max_tokens=77
     )
     await adapter.chat(request, "req-4")
     assert captured.last_body["max_tokens"] == 77

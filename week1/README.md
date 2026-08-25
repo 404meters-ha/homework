@@ -5,8 +5,8 @@
 | 模型（对外 ID） | 底层协议 | 说明 |
 |---|---|---|
 | `deepseek-v4-pro` | OpenAI **Responses** API（`/v1/responses`） | 作业要求 |
-| `deepseek-v4-flash` | **Anthropic Messages** API（`/v1/messages`） | 作业要求（协议差异最大） |
-| `deepseek-chat` | OpenAI **Chat Completions** API（`/v1/chat/completions`） | 附加，证明适配器可扩展 |
+| `deepseek-v4-flash` | OpenAI **Chat Completions** API（`/v1/chat/completions`） | 作业要求 |
+| `deepseek-v4-flash-vision-exp` | **Anthropic Messages** API（`/v1/messages`） | 附加：多模态模型，Messages 协议演示位 |
 
 六大能力：**统一抽象路由 / 流式输出（SSE）/ 结构化输出 / 提示词模板版本管理 / 可观测性（token 四分类 + TTFT）/ 韧性（统一错误码 + 指数退避重试 + 按模型限流）**。
 
@@ -36,22 +36,39 @@ cd week1
 pip install -r requirements.txt        # 或用项目根的 .venv
 ```
 
-### 2. 配置真实 key（不进 git）
+### 2. 配置 API key（环境变量）
+
+密钥经环境变量注入，变量名由 `app/config.yaml` 中 `models.*.api_key_env` 指定。启动前设置
+`DEEPSEEK_PRO_API_KEY` / `DEEPSEEK_FLASH_API_KEY` / `DEEPSEEK_VISION_API_KEY` 三个变量即可；
+缺失时启动日志告警，调用时返回 `ERR_UPSTREAM_AUTH`。
 
 ```bash
-cp .env.example .env
-# 编辑 .env，填入三个模型对应的 API key
+# bash / Git Bash
+export DEEPSEEK_PRO_API_KEY=sk-...   # 其余两个同理
 ```
 
-端点与模型绑定关系在 `app/config.yaml`（`base_url` / `api_key_env` / 限流参数），按你的实际服务地址修改；密钥只放 `.env`（已被 `.gitignore` 排除）。需要代理时在 `.env` 里放开 `HTTPS_PROXY`。
+```powershell
+# PowerShell
+$env:DEEPSEEK_PRO_API_KEY = "sk-..."   # 其余两个同理
+```
+
+端点与模型绑定关系在 `app/config.yaml`（`base_url` / `api_key_env` / 限流参数），已预填 DeepSeek 官方端点，换服务商时改这里即可。需要代理时设置 `HTTPS_PROXY` 等标准环境变量。
 
 ### 3. 启动
 
 ```bash
+# bash / Git Bash
 cd week1
 uvicorn app.main:app --reload          # 日常模式（限流 20 次/分钟/模型）
 CONFIG=verify uvicorn app.main:app     # 验收模式（限流 3 次/分钟，用于触发 429）
-# Windows PowerShell: $env:CONFIG="verify"; uvicorn app.main:app
+```
+
+```powershell
+# PowerShell（5.1 不支持 && 与 VAR= 内联赋值）
+cd week1
+uvicorn app.main:app --reload          # 日常模式（限流 20 次/分钟/模型）
+$env:CONFIG = "verify"                 # 验收模式（限流 3 次/分钟，用于触发 429）
+uvicorn app.main:app
 ```
 
 ### 4. 跑验证
@@ -123,7 +140,7 @@ curl -s http://127.0.0.1:8000/api/v1/templates/translator/versions/latest
 
 # 调用时引用模板（与 messages 互斥）
 curl -s -X POST http://127.0.0.1:8000/api/v1/chat -H "Content-Type: application/json" \
-  -d '{"model":"deepseek-chat","prompt_ref":{"name":"translator","version":"latest","variables":{"text":"good morning"}}}'
+  -d '{"model":"deepseek-v4-flash-vision-exp","prompt_ref":{"name":"translator","version":"latest","variables":{"text":"good morning"}}}'
 ```
 
 仓库自带种子模板 `code_reviewer`（v1.0.0 / v1.1.0，内容可区分）。
@@ -141,7 +158,7 @@ curl -s "http://127.0.0.1:8000/api/v1/calls?limit=5"   # 调用明细（含失�
 # 用 CONFIG=verify 启动后（限流 3/分钟），连发 4 次：第 4 次 429
 for i in 1 2 3 4; do curl -s -o /dev/null -w "req#$i -> %{http_code}\n" -X POST \
   http://127.0.0.1:8000/api/v1/chat -H "Content-Type: application/json" \
-  -d '{"model":"deepseek-chat","messages":[{"role":"user","content":"hi"}]}'; done
+  -d '{"model":"deepseek-v4-flash","messages":[{"role":"user","content":"hi"}]}'; done
 
 # 未知模型 / 参数错误 → 统一错误体
 curl -s -X POST http://127.0.0.1:8000/api/v1/chat -H "Content-Type: application/json" \
@@ -158,7 +175,7 @@ curl -s -X POST http://127.0.0.1:8000/api/v1/chat -H "Content-Type: application/
 week1/
 ├── app/
 │   ├── main.py                # 组合根：装配 registry/limiter/orchestrator
-│   ├── config.py|.yaml        # 模型路由表与运行参数（密钥走 .env）
+│   ├── config.py|.yaml        # 模型路由表与运行参数（密钥走环境变量）
 │   ├── schemas.py             # 统一模型（唯一对外契约）
 │   ├── errors.py              # 14 个错误码 + 统一错误体 + 全局处理器
 │   ├── adapters/              # Target(ABC) + 3×(Adaptee+Adapter) + Registry
@@ -169,8 +186,7 @@ week1/
 ├── static/index.html          # SSE 验证台（/ui/，零依赖单页）
 ├── tests/                     # 43 个单测（httpx.MockTransport，离线可跑）
 ├── scripts/verify.py          # 端到端验证脚本
-├── docs/                      # prd / architecture / stories / acceptance
-└── .env.example
+└── docs/                      # prd / architecture / stories / acceptance
 ```
 
 ## 配置速查
@@ -178,7 +194,7 @@ week1/
 | 配置 | 位置 | 默认 |
 |---|---|---|
 | 模型→协议/端点绑定 | `app/config.yaml` | 3 模型 3 协议 |
-| API key | `.env`（gitignored） | — |
+| API key | 环境变量（`api_key_env` 指定变量名） | — |
 | 重试 | `retry:` | 最多 3 次，基数 1000ms，抖动 0.3 |
 | 限流 | 每模型 `rate_limit:` | 20 次/60s（verify 配置 3 次/60s） |
 | 超时 | `http.timeout_seconds` | 120s |

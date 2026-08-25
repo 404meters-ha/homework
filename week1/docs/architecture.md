@@ -46,7 +46,7 @@ week1/
 ├── docs/                      # prd / architecture / stories
 ├── app/
 │   ├── main.py                # FastAPI 入口；组装 registry（唯一 import 具体适配器的地方）
-│   ├── config.py              # config.yaml + .env 加载 → ModelConfig / AppConfig
+│   ├── config.py              # config.yaml + 环境变量装配 → ModelConfig / AppConfig
 │   ├── config.yaml            # 模型路由表、限流、重试、超时参数
 │   ├── schemas.py             # 统一 pydantic 模型（见 §4）
 │   ├── errors.py              # 错误码枚举、ServiceError、全局异常处理器
@@ -72,7 +72,6 @@ week1/
 ├── templates/                 # 提示词模板 JSON（种子示例随仓库提交）
 ├── tests/                     # pytest：转换矩阵、重试、限流、模板、SSE 解析
 ├── scripts/verify.py          # 端到端验证脚本（六大功能证据输出）
-├── .env.example / .env        # 真实 key（.env 已 gitignore）
 ├── requirements.txt
 └── README.md
 ```
@@ -242,28 +241,28 @@ handle_stream(req): 步骤 1-3 同上
 models:
   deepseek-v4-pro:
     protocol: openai-responses
-    base_url: https://api.example.com/v1     # 按实际端点改
+    base_url: https://api.deepseek.com/v1
     api_key_env: DEEPSEEK_PRO_API_KEY
-    default_max_tokens: 1024
+    default_max_tokens: 2048
     rate_limit: {limit: 20, window_seconds: 60}
   deepseek-v4-flash:
-    protocol: anthropic-messages
-    base_url: https://api.example.com
-    api_key_env: DEEPSEEK_FLASH_API_KEY
-    default_max_tokens: 1024
-    rate_limit: {limit: 20, window_seconds: 60}
-  deepseek-chat:
     protocol: openai-chat-completions
-    base_url: https://api.example.com/v1
-    api_key_env: DEEPSEEK_CHAT_API_KEY
-    default_max_tokens: 1024
+    base_url: https://api.deepseek.com/v1
+    api_key_env: DEEPSEEK_FLASH_API_KEY
+    default_max_tokens: 2048
+    rate_limit: {limit: 20, window_seconds: 60}
+  deepseek-v4-flash-vision-exp:
+    protocol: anthropic-messages        # 多模态模型，走 Anthropic Messages API
+    base_url: https://api.deepseek.com/anthropic/v1
+    api_key_env: DEEPSEEK_VISION_API_KEY
+    default_max_tokens: 2048
     rate_limit: {limit: 20, window_seconds: 60}
 retry: {max_retries: 3, base_delay_ms: 1000}
 http: {timeout_seconds: 120}
 server: {host: 127.0.0.1, port: 8000}
 ```
 
-`.env.example`：三个 `*_API_KEY=` 占位 + 可选 `HTTPS_PROXY=`。加载顺序：config.yaml → 环境变量覆盖（`.env` 由 python-dotenv 读入）。
+密钥加载：`api_key_env` 引用环境变量名，启动时经 `os.getenv` 读取；缺失 key 的模型启动告警，调用时返回 `ERR_UPSTREAM_AUTH`。
 
 > 验证模式：`CONFIG=verify` 时读 `config.verify.yaml`（仅 `rate_limit.limit=3` 不同），供限流验收触发 429，不影响日常配置。
 

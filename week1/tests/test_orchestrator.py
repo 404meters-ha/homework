@@ -32,23 +32,23 @@ def ok_response(content: str = '{"a": 1}') -> httpx.Response:
 def build_orchestrator(handler, tmp_path: Path, *, rate_limit: RateLimitConfig | None = None, retry: RetryConfig | None = None):
     cfg = model_config("openai-chat-completions")
     config = AppConfig(
-        models={"deepseek-chat": cfg},
+        models={"chat-model": cfg},
         retry=retry or RetryConfig(max_retries=3, base_delay_ms=5, jitter=0),
     )
     captured = Captured()
     client = ChatCompletionsClient(cfg.base_url, "sk-test", http=httpx.AsyncClient(transport=make_transport(handler, captured)))
     registry = AdapterRegistry()
-    registry.register("deepseek-chat", ChatCompletionsAdapter("deepseek-chat", cfg, client))
+    registry.register("chat-model", ChatCompletionsAdapter("chat-model", cfg, client))
     templates = TemplateStore(tmp_path / "templates")
     limiter = SlidingWindowLimiter()
-    limiter.register("deepseek-chat", rate_limit or RateLimitConfig(limit=1000, window_seconds=60))
+    limiter.register("chat-model", rate_limit or RateLimitConfig(limit=1000, window_seconds=60))
     recorder = CallRecorder()
     orchestrator = Orchestrator(registry, templates, limiter, recorder, config)
     return orchestrator, recorder, captured
 
 
 def plain_request(**kw) -> UnifiedChatRequest:
-    base = {"model": "deepseek-chat", "messages": [Message(role="user", content="hi")]}
+    base = {"model": "chat-model", "messages": [Message(role="user", content="hi")]}
     base.update(kw)
     return UnifiedChatRequest(**base)
 
@@ -169,7 +169,7 @@ async def test_prompt_ref_rendered_into_messages(tmp_path):
     orchestrator, _, captured = build_orchestrator(lambda r: ok_response(), tmp_path)
     orchestrator._templates.create_version("greeter", "1.0.0", "用{{lang}}说你好", ["lang"])
     request = UnifiedChatRequest(
-        model="deepseek-chat",
+        model="chat-model",
         prompt_ref=PromptRef(name="greeter", version="1.0.0", variables={"lang": "法语"}),
     )
     prep = await orchestrator.prepare(request, "req-t1")
@@ -181,7 +181,7 @@ async def test_prompt_ref_rendered_into_messages(tmp_path):
 async def test_messages_and_prompt_ref_mutually_exclusive():
     with pytest.raises(ValueError):  # pydantic 校验拒绝
         UnifiedChatRequest(
-            model="deepseek-chat",
+            model="chat-model",
             messages=[Message(role="user", content="x")],
             prompt_ref=PromptRef(name="greeter", variables={}),
         )

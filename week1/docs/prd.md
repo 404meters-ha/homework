@@ -28,10 +28,10 @@
 | 模型 ID（对外暴露） | 底层协议 | 协议关键差异（本服务必须屏蔽） |
 |---|---|---|
 | `deepseek-v4-pro` | **OpenAI Responses API**（`POST /v1/responses`） | `Authorization: Bearer`；请求体用 `input`；流式事件如 `response.output_text.delta`；用量 `input_tokens/output_tokens`；结构化约束走 `text.format` |
-| `deepseek-v4-flash` | **Anthropic Messages API**（`POST /v1/messages`） | `x-api-key` + `anthropic-version` 头；`messages` + 必填 `max_tokens`；流式事件如 `content_block_delta`；用量含 `cache_read/cache_creation` 分类；无原生 `response_format` |
-| `deepseek-chat`（附加，验证第三协议） | **OpenAI Chat Completions API**（`POST /v1/chat/completions`） | `Authorization: Bearer`；`messages` + `choices[0].message.content`；流式事件 `chat.completion.chunk`（`choices[0].delta.content`）；用量字段名为 `prompt_tokens/completion_tokens`；原生 `response_format` |
+| `deepseek-v4-flash` | **OpenAI Chat Completions API**（`POST /v1/chat/completions`） | `Authorization: Bearer`；`messages` + `choices[0].message.content`；流式事件 `chat.completion.chunk`（`choices[0].delta.content`）；用量字段名为 `prompt_tokens/completion_tokens`；原生 `response_format` |
+| `deepseek-v4-flash-vision-exp`（附加：多模态模型） | **Anthropic Messages API**（`POST /v1/messages`） | `x-api-key` + `anthropic-version` 头；`messages` + 必填 `max_tokens`；流式事件如 `content_block_delta`；用量含 `cache_read/cache_creation` 分类；无原生 `response_format` |
 
-> 各模型的 `base_url`、`api_key`、限流参数均由配置文件 + `.env` 提供，不硬编码。模型 ID 仅是路由键，协议与模型的绑定关系可配置更换（例如再挂一个走 Chat Completions 的模型只需加一行配置）。
+> 各模型的 `base_url`、`api_key`、限流参数均由配置文件提供（key 经环境变量注入），不硬编码。模型 ID 仅是路由键，协议与模型的绑定关系可配置更换（例如再挂一个走 Chat Completions 的模型只需加一行配置）。
 
 ---
 
@@ -125,7 +125,7 @@
 - 模型列表端点 `GET /api/v1/models` 返回可路由模型及协议类型。
 
 **AC**
-- AC1.1 用 `deepseek-v4-pro`（Responses）、`deepseek-v4-flash`（Messages）、`deepseek-chat`（Chat Completions）各发一次非流式请求，均返回上述统一结构（字段名、语义完全一致，仅 `protocol` 不同）。
+- AC1.1 用 `deepseek-v4-pro`（Responses）、`deepseek-v4-flash`（Chat Completions）、`deepseek-v4-flash-vision-exp`（Messages）各发一次非流式请求，均返回上述统一结构（字段名、语义完全一致，仅 `protocol` 不同）。
 - AC1.2 请求不存在的 model → HTTP 404 + 统一错误体 `ERR_MODEL_NOT_FOUND`（见 FR-6）。
 - AC1.3 `messages` 与 `prompt_ref` 都缺 / 都给 → HTTP 422 + `ERR_INVALID_REQUEST`。
 - AC1.4 客户端全程不接触 Bearer/x-api-key、`input`/`messages` 等协议私有概念。
@@ -226,7 +226,7 @@
 
 | # | 需求 |
 |---|---|
-| NFR-1 | **密钥安全**：真实 key 只存 `.env`（已被 `.gitignore` 排除）；仓库提供 `.env.example` 模板；日志与错误响应绝不打印 key。 |
+| NFR-1 | **密钥安全**：真实 key 经环境变量注入（`api_key_env` 引用变量名），不写入仓库文件；日志与错误响应绝不打印 key。 |
 | NFR-2 | **可配置**：模型路由表（协议/base_url/key 引用/限流）、重试参数、超时均集中配置，改配置不改代码。 |
 | NFR-3 | **实现约束**：不使用 openai / anthropic 官方 SDK，统一用 `httpx` 手写协议适配（训练目标所在）。 |
 | NFR-7 | **适配器结构约束**：严格按 Java 对象适配器模式组织代码——`ModelAdapter` 抽象基类（ABC+abstractmethod 模拟 interface）、每协议一个 Adaptee 客户端类、Adapter 组合 Adaptee 且构造器注入、注册表负责"协议→适配器"绑定；业务层只 import 抽象，不 import 具体适配器。 |

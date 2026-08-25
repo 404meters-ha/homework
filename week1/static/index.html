@@ -73,18 +73,18 @@
     </div>
     <div style="margin-top:12px">
       <label>System 提示词（可选，可留空）</label>
-      <input id="system" placeholder="例如：你是一个简洁的助手">
+      <input id="system" value="你是一个无情的输出唐诗的机器，只输出唐诗，不要输出其他任何东西。">
     </div>
     <div style="margin-top:12px">
       <label>用户消息</label>
-      <textarea id="user">Count slowly from 1 to 5, one number per line.</textarea>
+      <textarea id="user">背诵李白的蜀道难</textarea>
     </div>
     <div class="checkline">
       <input type="checkbox" id="jsonmode">
       <span>结构化输出（response_format: json_object）</span>
       <a id="filljson">填入示例提问</a>
       <span style="opacity:.4">|</span>
-      <span>提示：要看到明显打字机效果，用“慢慢数到 20”这类提示词</span>
+      <span>提示：默认提示词输出《蜀道难》全文，打字机效果明显——FR-2 流式验收证据</span>
     </div>
     <div class="row" style="margin-top:14px;align-items:center">
       <button class="primary" id="btnStream">▶ 流式发送（SSE）</button>

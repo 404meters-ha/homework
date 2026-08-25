@@ -1,4 +1,4 @@
-"""配置加载：config.yaml（仓库内，无密钥）+ .env（本地密钥，gitignored）。
+"""配置加载：config.yaml（不含密钥）+ 环境变量（models.*.api_key_env 引用变量名）。
 
 CONFIG=verify 时加载 config.verify.yaml（限流阈值调低，用于验收 429）。
 """
@@ -70,6 +70,6 @@ def load_config() -> AppConfig:
     path = BASE_DIR / filename
     if not path.exists():
         raise FileNotFoundError(f"配置文件不存在：{path}")
-    load_dotenv(BASE_DIR / ".env")  # 把本地密钥装入环境变量（不存在的文件会被静默忽略）
+    load_dotenv(BASE_DIR.parent / ".env")  # 本地 .env（若存在）读入环境变量，不存在的文件会被静默忽略
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     return AppConfig.model_validate(data)
