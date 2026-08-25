@@ -4,10 +4,14 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+.pytest_cache/
 
 # 虚拟环境
 .venv/
 venv/
+
+# 密钥（真实 key 只留在本地，模板见 week1/.env.example）
+.env
 
 # IDE
 .idea/

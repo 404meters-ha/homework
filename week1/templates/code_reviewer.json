@@ -1,0 +1,23 @@
+{
+  "name": "code_reviewer",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "template": "请审查以下{{lang}}代码，重点关注正确性问题：\n\n{{code}}",
+      "variables": [
+        "code",
+        "lang"
+      ],
+      "created_at": "2026-08-25T09:00:00"
+    },
+    {
+      "version": "1.1.0",
+      "template": "你是资深{{lang}}工程师。请审查以下代码，并从正确性、安全性、可读性三方面各给出结论与改进建议：\n\n{{code}}",
+      "variables": [
+        "code",
+        "lang"
+      ],
+      "created_at": "2026-08-25T09:05:00"
+    }
+  ]
+}
