@@ -61,6 +61,15 @@ python scripts/verify.py               # 端到端六大功能逐项 PASS/FAIL/S
 python -m pytest -q                    # 43 个单元测试（协议转换矩阵/重试/限流/模板/指标）
 ```
 
+### 5. 浏览器 SSE 验证台（推荐先用这个）
+
+服务内置一个零依赖单页 UI，启动后打开 **http://127.0.0.1:8000/ui/** ：
+
+- 下拉选模型（自动显示对应协议），输入提示词，点「▶ 流式发送」
+- 输出区**打字机式逐块追加**；下方统计：首 Token 延迟（TTFT）、chunk 数、总耗时、token 四分类、retries
+- 展开「事件时间轴」可见每个 SSE 事件的到达毫秒数——直接作为"逐块返回、非一次性"的验收证据
+- 也支持非流式对比、结构化输出模式、中途停止（abort）
+
 ## curl 示例（六大功能）
 
 > 注意：Windows 终端下 curl `-d` 里直接写中文可能被编码损坏，中文内容建议用 `--data @file.json`。
@@ -157,6 +166,7 @@ week1/
 │   ├── observability/         # recorder / metrics
 │   └── api/                   # chat / models / templates / observability
 ├── templates/                 # 提示词模板 JSON（含种子 code_reviewer）
+├── static/index.html          # SSE 验证台（/ui/，零依赖单页）
 ├── tests/                     # 43 个单测（httpx.MockTransport，离线可跑）
 ├── scripts/verify.py          # 端到端验证脚本
 ├── docs/                      # prd / architecture / stories / acceptance

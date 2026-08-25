@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 
 from .adapters import build_registry
 from .config import load_config
@@ -104,6 +105,9 @@ app.include_router(chat_api.router, prefix="/api/v1")
 app.include_router(models_api.router, prefix="/api/v1")
 app.include_router(templates_api.router, prefix="/api/v1")
 app.include_router(observability_api.router, prefix="/api/v1")
+
+# SSE 验证台（零依赖单页）：http://127.0.0.1:8000/ui/
+app.mount("/ui", StaticFiles(directory=BASE_DIR.parent / "static", html=True), name="ui")
 
 
 if __name__ == "__main__":

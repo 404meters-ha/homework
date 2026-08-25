@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM 统一调用服务 · SSE 验证台</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --card2:#1d212b; --border:#2a2f3c;
+    --text:#e6e9f0; --muted:#8b93a7; --accent:#4f8cff; --accent2:#22c55e;
+    --red:#ef4444; --amber:#f59e0b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.6 "Segoe UI",system-ui,-apple-system,"Microsoft YaHei",sans-serif}
+  .wrap{max-width:880px;margin:0 auto;padding:24px 16px 64px}
+  h1{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:20px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+  label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}
+  select,input,textarea{width:100%;background:var(--card2);color:var(--text);
+       border:1px solid var(--border);border-radius:8px;padding:8px 10px;font:inherit;outline:none}
+  select:focus,input:focus,textarea:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:74px}
+  .row{display:flex;gap:12px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:180px}
+  button{border:none;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
+  .primary{background:var(--accent);color:#fff}
+  .ghost{background:transparent;color:var(--text);border:1px solid var(--border)}
+  .ghost:hover,.primary:hover{filter:brightness(1.12)}
+  .danger{background:transparent;color:var(--red);border:1px solid var(--red);display:none}
+  .checkline{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--muted);font-size:13px;flex-wrap:wrap}
+  .checkline input[type=checkbox]{width:auto}
+  .checkline a{color:var(--accent);cursor:pointer;text-decoration:underline}
+  .stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{background:var(--card2);border:1px solid var(--border);border-radius:6px;
+        padding:4px 10px;font-size:12px;color:var(--muted)}
+  .chip b{color:var(--text);font-weight:600}
+  #output{white-space:pre-wrap;word-break:break-word;min-height:58px;font-family:Consolas,monospace;font-size:13px}
+  #output:empty::before{content:"（输出区：流式时逐块追加，像打字机一样）";color:var(--muted);font-family:inherit}
+  .cursor{display:inline-block;width:7px;height:15px;background:var(--accent);
+          vertical-align:-2px;animation:blink .9s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  #errbox{display:none;background:rgba(239,68,68,.08);border:1px solid var(--red);
+          border-radius:8px;padding:10px 12px;color:#fca5a5;white-space:pre-wrap;word-break:break-word;font-size:12px}
+  details{margin-top:12px}
+  summary{cursor:pointer;color:var(--muted);font-size:12px}
+  #events{width:100%;border-collapse:collapse;font-family:Consolas,monospace;font-size:11.5px;margin-top:8px}
+  #events td,#events th{border-bottom:1px solid var(--border);padding:3px 8px;text-align:left;color:var(--muted)}
+  #events th{color:var(--text);position:sticky;top:0;background:var(--card)}
+  #events td.delta{color:var(--text);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .evlog{max-height:230px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+  .okdot{color:var(--accent2)} .bad{color:var(--red)}
+  footer{color:var(--muted);font-size:11px;text-align:center;margin-top:24px}
+  footer code{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>LLM 统一模型调用服务 <span style="color:var(--muted);font-weight:400">· SSE 验证台</span></h1>
+  <div class="sub">同一接口、三种协议适配器——流式时下方输出区应逐块出现（打字机效果），事件时间轴可作“非一次性返回”的验收证据。</div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>模型（决定路由到哪个协议适配器）</label>
+        <select id="model"><option>加载中…</option></select>
+      </div>
+      <div>
+        <label>协议（来自 /api/v1/models）</label>
+        <input id="protocol" readonly placeholder="-">
+      </div>
+    </div>
+    <div style="margin-top:12px">
+      <label>System 提示词（可选，可留空）</label>
+      <input id="system" placeholder="例如：你是一个简洁的助手">
+    </div>
+    <div style="margin-top:12px">
+      <label>用户消息</label>
+      <textarea id="user">Count slowly from 1 to 5, one number per line.</textarea>
+    </div>
+    <div class="checkline">
+      <input type="checkbox" id="jsonmode">
+      <span>结构化输出（response_format: json_object）</span>
+      <a id="filljson">填入示例提问</a>
+      <span style="opacity:.4">|</span>
+      <span>提示：要看到明显打字机效果，用“慢慢数到 20”这类提示词</span>
+    </div>
+    <div class="row" style="margin-top:14px;align-items:center">
+      <button class="primary" id="btnStream">▶ 流式发送（SSE）</button>
+      <button class="ghost" id="btnPlain">非流式发送</button>
+      <button class="danger" id="btnStop">■ 停止</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>响应内容</label>
+    <div id="output"></div>
+    <div class="stats" id="stats"></div>
+    <div id="errbox"></div>
+    <details>
+      <summary>事件时间轴（每行一个 SSE 事件，t 为相对发出的毫秒数）</summary>
+      <div class="evlog">
+        <table id="events">
+          <thead><tr><th style="width:86px">t (ms)</th><th style="width:64px">类型</th><th>内容 / 摘要</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </div>
+
+  <footer>POST <code>/api/v1/chat</code> · 统一事件 <code>chunk / done / error</code> · 源码见 <code>week1/static/index.html</code></footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let controller = null;
+
+async function loadModels(){
+  try{
+    const r = await fetch('/api/v1/models');
+    const data = await r.json();
+    const sel = $('model');
+    sel.innerHTML = '';
+    data.models.forEach(m=>{
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = `${m.id}  (${m.protocol})`;
+      opt.dataset.protocol = m.protocol;
+      sel.appendChild(opt);
+    });
+    sel.onchange = ()=>{ $('protocol').value = sel.selectedOptions[0].dataset.protocol; };
+    sel.onchange();
+  }catch(e){
+    $('model').innerHTML = '<option>模型列表加载失败（服务未启动？）</option>';
+  }
+}
+loadModels();
+
+function resetPanels(){
+  $('output').innerHTML = '';
+  $('stats').innerHTML = '';
+  $('errbox').style.display = 'none';
+  $('events').querySelector('tbody').innerHTML = '';
+}
+
+function addEvent(t, type, summary){
+  const tr = document.createElement('tr');
+  const td1 = document.createElement('td'); td1.textContent = t;
+  const td2 = document.createElement('td'); td2.textContent = type;
+  const td3 = document.createElement('td'); td3.className='delta'; td3.textContent = summary;
+  tr.append(td1, td2, td3);
+  $('events').querySelector('tbody').appendChild(tr);
+  document.querySelector('.evlog').scrollTop = 1e9;
+}
+
+function setStats(pairs){
+  $('stats').innerHTML = pairs.map(([k,v])=>`<span class="chip">${k} <b>${v}</b></span>`).join('');
+}
+
+function showError(text){
+  $('errbox').style.display = 'block';
+  $('errbox').textContent = text;
+}
+
+function buildPayload(stream){
+  const messages = [];
+  if($('system').value.trim()) messages.push({role:'system', content:$('system').value.trim()});
+  messages.push({role:'user', content:$('user').value});
+  const payload = {model:$('model').value, stream, messages};
+  if($('jsonmode').checked) payload.response_format = {type:'json_object'};
+  return payload;
+}
+
+async function send(stream){
+  if(controller) return;
+  resetPanels();
+  controller = new AbortController();
+  $('btnStream').disabled = $('btnPlain').disabled = true;
+  $('btnStop').style.display = 'inline-block';
+  const t0 = performance.now();
+  let firstTokenMs = null, chunkCount = 0;
+  const cursor = document.createElement('span'); cursor.className = 'cursor';
+  $('output').appendChild(cursor);
+
+  const finish = () => {
+    controller = null;
+    $('btnStream').disabled = $('btnPlain').disabled = false;
+    $('btnStop').style.display = 'none';
+    cursor.remove();
+  };
+
+  try{
+    const resp = await fetch('/api/v1/chat', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(buildPayload(stream)),
+      signal: controller.signal,
+    });
+
+    if(!stream){
+      const body = await resp.json();
+      const t = Math.round(performance.now() - t0);
+      if(!resp.ok){
+        addEvent(t, 'HTTP '+resp.status, JSON.stringify(body));
+        showError(`HTTP ${resp.status}\n${JSON.stringify(body, null, 2)}`);
+        finish(); return;
+      }
+      $('output').textContent = body.content;
+      addEvent(t, 'response', `content=${body.content.slice(0,60)}…`);
+      setStats([
+        ['总耗时', body.timing.total_ms + ' ms'],
+        ['input/output tokens', `${body.usage.input_tokens} / ${body.usage.output_tokens}`],
+        ['cache r/w', `${body.usage.cache_read_tokens} / ${body.usage.cache_write_tokens}`],
+        ['retries', body.timing.retries],
+        ['request_id', body.id],
+      ]);
+      finish(); return;
+    }
+
+    // ---- 流式：手动解析 SSE ----
+    if(!resp.ok || !resp.body){
+      const text = await resp.text();
+      addEvent(Math.round(performance.now()-t0), 'HTTP '+resp.status, text.slice(0,200));
+      showError(`HTTP ${resp.status}（流式请求被前置拒绝，未进入 SSE）\n${text}`);
+      finish(); return;
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let done = null;
+
+    while(true){
+      const {done:readerDone, value} = await reader.read();
+      if(value) buffer += decoder.decode(value, {stream:true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();               // 末行可能不完整，留到下一轮
+      for(const line of lines){
+        if(!line.startsWith('data: ')) continue;
+        let ev; try{ ev = JSON.parse(line.slice(6)); }catch(e){ continue; }
+        const t = Math.round(performance.now() - t0);
+        if(ev.type === 'chunk'){
+          if(firstTokenMs === null) firstTokenMs = t;
+          chunkCount++;
+          cursor.before(document.createTextNode(ev.delta));
+          addEvent(t, 'chunk', JSON.stringify(ev.delta));
+        }else if(ev.type === 'done'){
+          done = ev;
+          addEvent(t, 'done', `usage=${JSON.stringify(ev.usage)} timing=${JSON.stringify(ev.timing)}`);
+        }else if(ev.type === 'error'){
+          addEvent(t, 'error', JSON.stringify(ev.error));
+          showError(`流中错误事件：${ev.error.code}\n${ev.error.message}\nrequest_id=${ev.error.request_id}`);
+        }
+      }
+      if(readerDone) break;
+    }
+
+    const total = done?.timing?.total_ms ?? Math.round(performance.now()-t0);
+    setStats([
+      ['首 Token (TTFT)', firstTokenMs !== null ? firstTokenMs + ' ms' : '—'],
+      ['chunk 数', chunkCount],
+      ['总耗时', total + ' ms'],
+      ['input/output tokens', done ? `${done.usage.input_tokens} / ${done.usage.output_tokens}` : '—'],
+      ['cache r/w', done ? `${done.usage.cache_read_tokens} / ${done.usage.cache_write_tokens}` : '—'],
+      ['retries', done?.timing?.retries ?? '—'],
+      ['request_id', done ? done.request_id : (chunkCount ? '（无 done 事件）' : '—')],
+    ]);
+  }catch(err){
+    if(err.name === 'AbortError'){
+      addEvent(Math.round(performance.now()-t0), 'abort', '用户手动停止');
+    }else{
+      showError('请求异常：' + err.message);
+    }
+  }
+  finish();
+}
+
+$('btnStream').onclick = ()=>send(true);
+$('btnPlain').onclick = ()=>send(false);
+$('btnStop').onclick = ()=>{ if(controller) controller.abort(); };
+$('filljson').onclick = ()=>{
+  $('jsonmode').checked = true;
+  $('user').value = 'Return a JSON object with keys product, price and tags, about a wireless mouse.';
+};
+</script>
+</body>
+</html>
