@@ -1,0 +1,4 @@
+# DeepSeek 调用走 OpenAI SDK 兼容接口
+# 注意：暂不升级到 openai>=3 —— 其 httpx2/httpcore2 传输层在
+# Windows + Python 3.14 下多轮流式请求退出时会报 asyncgen 关闭错误
+openai>=2,<3
